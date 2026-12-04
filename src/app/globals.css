@@ -1,0 +1,116 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 221 83% 45%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 210 40% 96%;
+    --secondary-foreground: 222 47% 11%;
+    --muted: 210 40% 96%;
+    --muted-foreground: 215 16% 40%;
+    --accent: 214 95% 93%;
+    --accent-foreground: 222 47% 11%;
+    --destructive: 0 72% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 60% 32%;
+    --success-foreground: 0 0% 100%;
+    --warning: 35 92% 40%;
+    --warning-foreground: 0 0% 100%;
+    --border: 214 32% 89%;
+    --input: 214 32% 85%;
+    --ring: 221 83% 45%;
+    --radius: 0.75rem;
+    --chart-1: 221 83% 50%;
+    --chart-2: 152 60% 38%;
+    --chart-3: 35 92% 48%;
+    --chart-4: 280 60% 52%;
+    --chart-5: 0 72% 52%;
+  }
+  .dark {
+    --background: 222 40% 7%;
+    --foreground: 210 40% 96%;
+    --card: 222 37% 10%;
+    --card-foreground: 210 40% 96%;
+    --popover: 222 37% 10%;
+    --popover-foreground: 210 40% 96%;
+    --primary: 213 94% 68%;
+    --primary-foreground: 222 47% 11%;
+    --secondary: 217 30% 17%;
+    --secondary-foreground: 210 40% 96%;
+    --muted: 217 30% 15%;
+    --muted-foreground: 215 20% 68%;
+    --accent: 217 40% 20%;
+    --accent-foreground: 210 40% 96%;
+    --destructive: 0 70% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 55% 50%;
+    --success-foreground: 222 47% 11%;
+    --warning: 38 92% 58%;
+    --warning-foreground: 222 47% 11%;
+    --border: 217 30% 20%;
+    --input: 217 30% 24%;
+    --ring: 213 94% 68%;
+    --chart-1: 213 94% 68%;
+    --chart-2: 152 55% 52%;
+    --chart-3: 38 92% 60%;
+    --chart-4: 280 70% 70%;
+    --chart-5: 0 75% 65%;
+  }
+  * {
+    @apply border-border;
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+}
+
+/* Lesetext für Markdown-Inhalte */
+@layer components {
+  .prose-makro {
+    @apply max-w-none text-[15px] leading-7 text-foreground;
+  }
+  .prose-makro h2 { @apply mt-8 mb-3 text-xl font-semibold tracking-tight; }
+  .prose-makro h3 { @apply mt-6 mb-2 text-lg font-semibold; }
+  .prose-makro h4 { @apply mt-4 mb-2 font-semibold; }
+  .prose-makro p { @apply my-3; }
+  .prose-makro ul { @apply my-3 list-disc space-y-1 pl-6; }
+  .prose-makro ol { @apply my-3 list-decimal space-y-1 pl-6; }
+  .prose-makro strong { @apply font-semibold; }
+  .prose-makro a { @apply text-primary underline underline-offset-2; }
+  .prose-makro blockquote { @apply my-4 rounded-r-lg border-l-4 border-primary bg-accent/50 px-4 py-2; }
+  .prose-makro table { @apply my-4 w-full border-collapse overflow-hidden rounded-lg text-sm; }
+  .prose-makro th { @apply border border-border bg-muted px-3 py-2 text-left font-semibold; }
+  .prose-makro td { @apply border border-border px-3 py-2 align-top; }
+  .prose-makro code { @apply rounded bg-muted px-1.5 py-0.5 text-[0.9em]; }
+  .prose-makro .katex-display { @apply my-4 overflow-x-auto overflow-y-hidden py-1; }
+  .prose-makro hr { @apply my-6; }
+  .prose-makro > :first-child { @apply mt-0; }
+  .prose-makro > :last-child { @apply mb-0; }
+  .prose-inline p { @apply my-0; }
+  .formula-block .katex-display { @apply my-1; }
+  .flip-card { perspective: 1200px; }
+  .flip-inner { transform-style: preserve-3d; transition: transform 0.5s cubic-bezier(.4,.2,.2,1); }
+  .flip-inner.flipped { transform: rotateY(180deg); }
+  .flip-face { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .flip-back { transform: rotateY(180deg); }
+}
+
+@media print {
+  aside, header, .no-print { display: none !important; }
+  main { padding: 0 !important; }
+}
