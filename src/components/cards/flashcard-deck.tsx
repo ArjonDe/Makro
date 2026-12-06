@@ -12,21 +12,8 @@ import { Select } from "@/components/ui/select";
 import { previewIntervals, initialState, type CardStatus, type Rating, type SrsState } from "@/lib/srs";
 import { cardStatusLabel, cn } from "@/lib/utils";
 import { usePrefs } from "@/store/prefs-store";
-
-interface DeckCard {
-  id: string;
-  front: string;
-  back: string;
-  tags: string[];
-  chapter: { slug: string; title: string; number: number };
-  state: (Omit<SrsState, "due"> & { due: string }) | null;
-}
-
-interface DeckResponse {
-  counts: Record<CardStatus | "faellig", number>;
-  total: number;
-  cards: DeckCard[];
-}
+import { useHydrated } from "@/store/user-store";
+import { finishCardSession, loadDeck, rateCard, type DeckCard, type DeckResponse } from "@/lib/cards-local";
 
 const ratingButtons: { r: Rating; label: string; variant: "destructive" | "outline" | "default" | "success"; key: string }[] = [
   { r: 1, label: "Nochmal", variant: "destructive", key: "1" },
@@ -50,26 +37,22 @@ export function FlashcardDeck({ chapters }: { chapters: { slug: string; title: s
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
+  const hydrated = useHydrated();
   const load = useCallback(async () => {
+    if (!hydrated) return;
     setLoading(true);
-    const qs = new URLSearchParams({ chapter: prefs.chapter, tag: prefs.tag, mode });
-    const r = await fetch(`/api/cards?${qs}`);
-    if (r.ok) {
-      const d: DeckResponse = await r.json();
-      setData(d);
-      setQueue(d.cards);
-      setFlipped(false);
-    }
+    const d: DeckResponse = loadDeck(prefs.chapter, prefs.tag, mode);
+    setData(d);
+    setQueue(d.cards);
+    setFlipped(false);
     setLoading(false);
-  }, [prefs.chapter, prefs.tag, mode]);
+  }, [prefs.chapter, prefs.tag, mode, hydrated]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const finishSession = useCallback((n: number) => {
-    if (n > 0) fetch("/api/cards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ finish: true, reviewed: n }) }).catch(() => {});
-  }, []);
+  const finishSession = useCallback((n: number) => finishCardSession(n), []);
 
   const current = queue[0];
   const state: SrsState | null = useMemo(() => {
@@ -83,10 +66,8 @@ export function FlashcardDeck({ chapters }: { chapters: { slug: string; title: s
       if (!current || saving) return;
       setSaving(true);
       try {
-        const r = await fetch("/api/cards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ flashcardId: current.id, rating }) });
-        if (!r.ok) return;
-        const { state: next } = (await r.json()) as { state: SrsState & { due: string } };
-        const updated: DeckCard = { ...current, state: { ...next, due: String(next.due) } };
+        const next = rateCard(current.id, rating);
+        const updated: DeckCard = { ...current, state: { ...next, due: next.due.toISOString() } };
         const n = reviewed + 1;
         setReviewed(n);
         setFlipped(false);

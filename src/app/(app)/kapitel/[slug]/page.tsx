@@ -2,9 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { BookOpen, Brain, ClipboardCheck, FileQuestion, FunctionSquare, GraduationCap, Library, ListChecks, Target } from "lucide-react";
-import { requireUserId } from "@/lib/auth";
-import { formulaDetails, getChapter, getChapters } from "@/lib/content";
-import { getCompletedSections, getFavoriteSet } from "@/lib/user-data";
+import { chaptersSync, formulaDetails, getChapter, getChapters } from "@/lib/content";
 import { formatNumber, formatPercent } from "@/lib/utils";
 import { Markdown, MathBlock } from "@/components/markdown";
 import { Badge, RelevanceBadge } from "@/components/ui/badge";
@@ -14,8 +12,13 @@ import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FavoriteButton } from "@/components/common/favorite-button";
 import { NotesEditor } from "@/components/notes/notes-drawer";
 import { ChapterTabs } from "@/components/chapter/chapter-tabs";
-import { ChapterProgressBar, SectionCheck, SectionProgressProvider, SectionToggle } from "@/components/chapter/section-progress";
+import { ChapterProgressBar, SectionCheck, SectionToggle } from "@/components/chapter/section-progress";
 import { SlideQuestionCard } from "@/components/questions/slide-question-card";
+
+export const dynamicParams = false;
+export function generateStaticParams() {
+  return chaptersSync().map((c) => ({ slug: c.slug }));
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -25,8 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function ChapterPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const userId = await requireUserId();
-  const [c, all, done, favs] = await Promise.all([getChapter(slug), getChapters(), getCompletedSections(userId), getFavoriteSet(userId)]);
+  const [c, all] = await Promise.all([getChapter(slug), getChapters()]);
   if (!c) notFound();
   const keys = c.sections.map((s) => `${c.slug}/${s.slug}`);
   const idx = all.findIndex((x) => x.slug === c.slug);
@@ -35,7 +37,7 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
   const qTypes = c.questions.reduce<Record<string, number>>((acc, q) => ((acc[q.type] = (acc[q.type] ?? 0) + 1), acc), {});
 
   return (
-    <SectionProgressProvider initial={[...done].filter((k) => k.startsWith(`${c.slug}/`))}>
+    <>
       <div className="space-y-6">
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -55,7 +57,7 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
             </div>
             <div className="flex items-center gap-2">
               {c.examShare > 0 && <Badge variant="info">Ø {formatNumber(c.examAvgPoints, 1)} Punkte · {formatPercent(c.examShare)} der Klausur</Badge>}
-              <FavoriteButton item={{ itemType: "kapitel", itemKey: c.slug, label: `Kapitel ${c.number}: ${c.title}`, href: `/kapitel/${c.slug}` }} initial={favs.has(`kapitel:${c.slug}`)} withLabel />
+              <FavoriteButton item={{ itemType: "kapitel", itemKey: c.slug, label: `Kapitel ${c.number}: ${c.title}`, href: `/kapitel/${c.slug}` }} withLabel />
             </div>
           </div>
           <ChapterProgressBar keys={keys} />
@@ -125,7 +127,6 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
                       <CardTitle className="text-xl">{s.title}</CardTitle>
                       <FavoriteButton
                         item={{ itemType: "abschnitt", itemKey: `${c.slug}/${s.slug}`, label: `${c.title} › ${s.title}`, href: `/kapitel/${c.slug}#${s.slug}` }}
-                        initial={favs.has(`abschnitt:${c.slug}/${s.slug}`)}
                       />
                     </CardHeader>
                     <CardContent className="space-y-4">
@@ -231,7 +232,7 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
           <TabsContent value="fragen" className="space-y-4">
             {c.slideQuestions.length === 0 && <p className="text-muted-foreground">Zu diesem Kapitel gibt es keine Folienfragen.</p>}
             {c.slideQuestions.map((q) => (
-              <SlideQuestionCard key={q.id} q={q} favorite={favs.has(`frage:${q.id}`)} />
+              <SlideQuestionCard key={q.id} q={q} />
             ))}
           </TabsContent>
 
@@ -319,6 +320,6 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
           )}
         </div>
       </div>
-    </SectionProgressProvider>
+    </>
   );
 }

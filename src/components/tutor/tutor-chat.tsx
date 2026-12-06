@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { documentAnswer, retrieve, toSources } from "@/lib/tutor";
+import { useHydrated, useUser } from "@/store/user-store";
 
 interface Source {
   title: string;
@@ -30,67 +32,32 @@ const suggestions = [
 ];
 
 export function TutorChat() {
-  const [messages, setMessages] = useState<Msg[]>([]);
-  const [aiEnabled, setAiEnabled] = useState<boolean | null>(null);
+  const hydrated = useHydrated();
+  const stored = useUser((s) => s.tutor);
+  const setTutor = useUser((s) => s.setTutor);
+  const messages: Msg[] = hydrated ? stored.map((m, i) => ({ ...m, id: String(i) })) : [];
   const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const busy = false;
+  const error = null as string | null;
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    fetch("/api/tutor")
-      .then((r) => r.json())
-      .then((d) => {
-        setMessages(d.messages ?? []);
-        setAiEnabled(d.aiEnabled);
-      })
-      .catch(() => setAiEnabled(false));
-  }, []);
-
-  useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages]);
+  }, [messages.length]);
 
-  async function ask(text: string) {
+  function ask(text: string) {
     const q = text.trim();
-    if (!q || busy) return;
+    if (!q) return;
     setInput("");
-    setError(null);
-    setBusy(true);
-    const userMsg: Msg = { id: `u-${Date.now()}`, role: "user", content: q };
-    const botId = `a-${Date.now()}`;
-    setMessages((m) => [...m, userMsg, { id: botId, role: "assistant", content: "", sources: [] }]);
-    try {
-      const r = await fetch("/api/tutor", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: q }) });
-      if (!r.ok || !r.body) throw new Error((await r.json().catch(() => ({}))).error ?? "Anfrage fehlgeschlagen");
-      const reader = r.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          const ev = JSON.parse(line) as { type: string; text?: string; sources?: Source[]; message?: string };
-          if (ev.type === "sources") setMessages((m) => m.map((x) => (x.id === botId ? { ...x, sources: ev.sources } : x)));
-          else if (ev.type === "text") setMessages((m) => m.map((x) => (x.id === botId ? { ...x, content: x.content + (ev.text ?? "") } : x)));
-          else if (ev.type === "error") setError(ev.message ?? "Fehler");
-        }
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Fehler");
-    } finally {
-      setBusy(false);
-    }
+    const past = useUser.getState().tutor;
+    const hits = retrieve(q, past.filter((m) => m.role === "user").map((m) => m.content));
+    setTutor([...past, { role: "user", content: q }, { role: "assistant", content: documentAnswer(q, hits), sources: toSources(hits) }]);
+    useUser.getState().logActivity("tutor", `Frage: ${q.slice(0, 60)}`, "/tutor");
   }
 
-  async function clear() {
+  function clear() {
     if (!confirm("Gesamten Gesprächsverlauf löschen?")) return;
-    await fetch("/api/tutor", { method: "DELETE" });
-    setMessages([]);
+    setTutor([]);
   }
 
   return (
@@ -98,7 +65,7 @@ export function TutorChat() {
       <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
         <div className="flex items-center gap-2 text-sm">
           <Bot className="h-4 w-4 text-primary" />
-          {aiEnabled === null ? "…" : aiEnabled ? <Badge variant="success">KI-Modus</Badge> : <Badge variant="warning">Dokumentmodus (ohne KI-Schlüssel)</Badge>}
+          <Badge variant="info">Lern-Assistent</Badge>
           <span className="hidden text-muted-foreground sm:inline">Antworten basieren auf den Vorlesungsunterlagen</span>
         </div>
         {messages.length > 0 && (
@@ -113,7 +80,7 @@ export function TutorChat() {
           <div className="mx-auto max-w-2xl space-y-4 py-6 text-center">
             <Bot className="mx-auto h-10 w-10 text-primary" />
             <p className="text-lg font-semibold">Frag mich alles zur Makroökonomie-Vorlesung</p>
-            <p className="text-sm text-muted-foreground">Ich erkläre Begriffe, rechne Aufgaben Schritt für Schritt vor und verweise auf die passenden Stellen in der Plattform.</p>
+            <p className="text-sm text-muted-foreground">Ich suche dir zu jeder Frage die passende Definition, Formel mit Rechenbeispiel und die wichtigsten Stellen aus den Unterlagen heraus.</p>
             <div className="grid gap-2 text-left sm:grid-cols-2">
               {suggestions.map((s) => (
                 <button key={s} onClick={() => void ask(s)} className="rounded-lg border p-3 text-sm hover:bg-accent">

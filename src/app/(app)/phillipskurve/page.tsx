@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CheckSquare, TrendingUp } from "lucide-react";
 import { phillipsModule } from "@/content/phillips";
-import { requireUserId } from "@/lib/auth";
-import { getFavoriteSet } from "@/lib/user-data";
 import { Markdown } from "@/components/markdown";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,9 +13,7 @@ import { NotesEditor } from "@/components/notes/notes-drawer";
 
 export const metadata: Metadata = { title: "Die Phillipskurve vollständig erklärt" };
 
-export default async function PhillipsPage() {
-  const userId = await requireUserId();
-  const favs = await getFavoriteSet(userId);
+export default function PhillipsPage() {
   const m = phillipsModule;
   return (
     <div className="space-y-6">
@@ -29,7 +25,7 @@ export default async function PhillipsPage() {
             </Badge>
             <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Die Phillipskurve vollständig erklärt</h1>
           </div>
-          <FavoriteButton item={{ itemType: "kapitel", itemKey: "phillipskurve", label: "Lernmodul Phillipskurve", href: "/phillipskurve" }} initial={favs.has("kapitel:phillipskurve")} withLabel />
+          <FavoriteButton item={{ itemType: "kapitel", itemKey: "phillipskurve", label: "Lernmodul Phillipskurve", href: "/phillipskurve" }} withLabel />
         </div>
         <Markdown className="mt-3">{m.intro}</Markdown>
         <p className="mt-3 text-xs text-muted-foreground">

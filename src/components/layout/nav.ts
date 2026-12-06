@@ -47,7 +47,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
       { href: "/quiz", label: "Quiz", icon: Target },
       { href: "/karteikarten", label: "Karteikarten", icon: Brain },
       { href: "/klausuren", label: "Klausuren", icon: ClipboardCheck },
-      { href: "/tutor", label: "KI-Tutor", icon: Bot },
+      { href: "/tutor", label: "Lern-Assistent", icon: Bot },
     ],
   },
   {

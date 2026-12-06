@@ -13,6 +13,7 @@ import { checkQuizAnswer } from "@/lib/grading";
 import { difficultyLabel, formatPercent, questionTypeLabel, shuffle } from "@/lib/utils";
 import { usePrefs } from "@/store/prefs-store";
 import { useQuizStore, type QuizAnswer } from "@/store/quiz-store";
+import { useHydrated as useUserHydrated, useUser } from "@/store/user-store";
 import type { QuizQuestion } from "@/lib/content";
 import { QuestionView } from "./question-view";
 
@@ -24,17 +25,20 @@ export function QuizRunner({ questions, chapters }: { questions: QuizQuestion[];
   const setPrefs = usePrefs((s) => s.setQuiz);
   const { session, start, answer, draft, goto, reset } = useQuizStore();
   const [mode, setMode] = useState<Mode>("zufall");
-  const [history, setHistory] = useState<{ wrong: string[]; answered: string[] } | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const userReady = useUserHydrated();
+  const attempts = useUser((s) => s.quizAttempts);
+  const history = useMemo(() => {
+    if (!userReady) return null;
+    const latest = new Map<string, boolean>();
+    for (const a of attempts) latest.set(a.questionId, a.correct);
+    return { wrong: [...latest].filter(([, c]) => !c).map(([id]) => id), answered: [...latest.keys()] };
+  }, [userReady, attempts]);
 
   const byId = useMemo(() => new Map(questions.map((q) => [q.id, q])), [questions]);
 
   useEffect(() => {
     setHydrated(true);
-    fetch("/api/quiz")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setHistory(d))
-      .catch(() => {});
   }, []);
 
   // Direktlink auf eine Frage (aus der Suche) oder Typ-Vorauswahl
@@ -204,14 +208,10 @@ export function QuizRunner({ questions, chapters }: { questions: QuizQuestion[];
     if (value === undefined || value === null || value === "") return;
     const correct = checkQuizAnswer(q, value);
     answer(q.id, value, correct);
-    fetch("/api/quiz", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "answer", questionId: q.id, answer: value }) }).catch(() => {});
+    const u = useUser.getState();
+    u.addQuizAttempt(q.id, correct);
     const allDone = ids.every((id) => (id === q.id ? true : session.results[id] !== undefined));
-    if (allDone)
-      fetch("/api/quiz", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "finish", total: ids.length, correct: correctCount + (correct ? 1 : 0), label: session.label }),
-      }).catch(() => {});
+    if (allDone) u.logActivity("quiz", `${session.label}: ${correctCount + (correct ? 1 : 0)}/${ids.length} richtig`, "/quiz");
   };
 
   return (

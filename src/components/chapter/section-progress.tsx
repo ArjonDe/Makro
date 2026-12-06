@@ -1,26 +1,41 @@
 "use client";
-import { createContext, useContext, useState } from "react";
 import { Progress } from "@/components/ui/progress";
 import { SectionCompleteButton } from "@/components/common/section-complete";
+import { useHydrated, useUser } from "@/store/user-store";
 
-const Ctx = createContext<{ done: Set<string>; toggle: (k: string, v: boolean) => void } | null>(null);
+function useDone() {
+  const hydrated = useHydrated();
+  const sections = useUser((s) => s.sections);
+  return hydrated ? sections : {};
+}
 
-/** Gemeinsamer Fortschrittszustand der Abschnitte einer Kapitelseite */
-export function SectionProgressProvider({ initial, children }: { initial: string[]; children: React.ReactNode }) {
-  const [done, setDone] = useState(() => new Set(initial));
-  const toggle = (k: string, v: boolean) =>
-    setDone((d) => {
-      const n = new Set(d);
-      if (v) n.add(k);
-      else n.delete(k);
-      return n;
-    });
-  return <Ctx.Provider value={{ done, toggle }}>{children}</Ctx.Provider>;
+/** Gelernte Abschnitte je Kapitel (Anzeige auf der Kapitelübersicht) */
+export function ChapterSectionStatus({ chapter, sections }: { chapter: string; sections: { slug: string; title: string }[] }) {
+  const done = useDone();
+  const n = sections.filter((s) => done[`${chapter}/${s.slug}`]).length;
+  return (
+    <>
+      <ul className="space-y-0.5 text-sm text-muted-foreground">
+        {sections.map((s) => (
+          <li key={s.slug} className="flex items-center gap-2">
+            <span className={done[`${chapter}/${s.slug}`] ? "text-success" : "text-muted-foreground/50"}>●</span>
+            {s.title}
+          </li>
+        ))}
+      </ul>
+      <div className="flex items-center gap-3">
+        <Progress value={(n / Math.max(1, sections.length)) * 100} className="flex-1" />
+        <span className="text-xs text-muted-foreground">
+          {n}/{sections.length}
+        </span>
+      </div>
+    </>
+  );
 }
 
 export function ChapterProgressBar({ keys }: { keys: string[] }) {
-  const ctx = useContext(Ctx)!;
-  const n = keys.filter((k) => ctx.done.has(k)).length;
+  const done = useDone();
+  const n = keys.filter((k) => done[k]).length;
   return (
     <div className="space-y-1">
       <div className="flex justify-between text-sm">
@@ -35,11 +50,10 @@ export function ChapterProgressBar({ keys }: { keys: string[] }) {
 }
 
 export function SectionToggle({ sectionKey, label }: { sectionKey: string; label: string }) {
-  const ctx = useContext(Ctx)!;
-  return <SectionCompleteButton sectionKey={sectionKey} label={label} initial={ctx.done.has(sectionKey)} onChange={(v) => ctx.toggle(sectionKey, v)} />;
+  return <SectionCompleteButton sectionKey={sectionKey} label={label} />;
 }
 
 export function SectionCheck({ sectionKey }: { sectionKey: string }) {
-  const ctx = useContext(Ctx)!;
-  return ctx.done.has(sectionKey) ? <span className="text-success">✓</span> : null;
+  const done = useDone();
+  return done[sectionKey] ? <span className="text-success">✓</span> : null;
 }

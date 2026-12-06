@@ -12,6 +12,7 @@ import { Progress } from "@/components/ui/progress";
 import { formatGrade, gradeExam, type ExamAnswers, type SelfScores } from "@/lib/grading";
 import { cn, formatDuration, formatNumber, formatPercent, parseGermanNumber } from "@/lib/utils";
 import type { ExamPart, ExamTask } from "@/content/types";
+import { setSelfScores } from "@/lib/exam-local";
 import { ArrowTable, CorrectAnswer, PartSolution, fmtPoints } from "./solution";
 
 export function ExamResult({
@@ -48,10 +49,9 @@ export function ExamResult({
     setSelf(next);
     setSaving("saving");
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(async () => {
-      const r = await fetch(`/api/exams/${attemptId}/self-score`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ selfScores: next }) });
-      setSaving(r.ok ? "saved" : "idle");
-    }, 600);
+    timer.current = setTimeout(() => {
+      setSaving(setSelfScores(attemptId, next) ? "saved" : "idle");
+    }, 300);
   };
 
   const passed = g.grade <= 4.0;

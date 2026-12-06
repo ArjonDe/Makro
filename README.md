@@ -3,6 +3,8 @@
 Interaktive Lernplattform zur Vorlesung **Makroökonomie** (Prof. Dr. Erhardt, FH Südwestfalen, WiSe 2026/27).
 Klausur: **Montag, 01.02.2027, 08:00–09:30 Uhr, Audimax** – 90 Minuten, 90 Punkte.
 
+**Online:** https://arjonde.github.io/Makro/ – Link öffnen und loslegen, ohne Anmeldung. Der Lernstand wird im Browser gespeichert.
+
 Grundlage aller Inhalte ist die fachliche Wissenslandkarte in [`docs/WISSENSLANDKARTE.md`](docs/WISSENSLANDKARTE.md), erstellt aus Vorlesungsfolien (Kapitel 0–5), Übungsblättern, Formelsammlung und den Altklausuren SoSe 2022–2025.
 
 ## Funktionen
@@ -17,30 +19,27 @@ Grundlage aller Inhalte ist die fachliche Wissenslandkarte in [`docs/WISSENSLAND
 | **Quiz** | 133 Fragen: Multiple Choice, Richtig/Falsch (alle 40 Original-Aussagen der Altklausuren + 27 Ergänzungen), Lückentext, Rechenaufgaben; 3 Schwierigkeitsstufen; „Nur Fehler wiederholen“ |
 | **Karteikarten** | 333 Karten (Begriffe, Formeln, Folienfragen) mit Spaced Repetition (SM-2, Status Neu → Lernen → Wiederholen → Beherrscht), Tastatursteuerung |
 | **Klausuren** | 4 Altklausuren (2022–2025) + 10 Probeklausuren, je 90 Punkte, mit Musterlösungen und Modellgrafiken |
-| **Prüfungsmodus** | 90-Minuten-Timer, automatische Zwischenspeicherung (Antworten + Restzeit), Fortsetzen nach Neuanmeldung, automatische Korrektur (Zahlen mit Toleranz, R/F, Pfeiltabellen), Selbstbewertung offener Teile, Note nach Notenschlüssel, Fehleranalyse und Empfehlungen |
+| **Prüfungsmodus** | 90-Minuten-Timer, automatische Zwischenspeicherung (Antworten + Restzeit), Fortsetzen nach Neuladen, automatische Korrektur (Zahlen mit Toleranz, R/F, Pfeiltabellen), Selbstbewertung offener Teile, Note nach Notenschlüssel, Fehleranalyse und Empfehlungen |
 | **Klausuranalyse** | Punkte je Kapitel und Jahr, Aufgabentypen, Themenhäufigkeit, Formelhäufigkeit, Muster, Lernplan, Notenschlüssel |
 | **Dashboard** | Fortschritt je Kapitel, fällige Karten, Trefferquote, Ø Note, Stärken/Schwächen, Lernplan, Aktivität, Diagramme, „Weiterlernen, wo du aufgehört hast“ |
-| **KI-Tutor** | Antwortet auf Basis der Kursinhalte (Retrieval über die Volltextsuche + vollständige Kursreferenz im Systemprompt), streamt die Antwort, verlinkt Quellen. Ohne API-Schlüssel: Dokumentmodus mit den besten Fundstellen |
+| **Lern-Assistent** | Beantwortet Fragen direkt aus den Unterlagen: passende Definition, Formel mit Rechenbeispiel und die besten Fundstellen, jeweils verlinkt |
 | **Volltextsuche** | Über Kapitel, Glossar, Formeln, Folienfragen, Quizfragen und das Phillipskurven-Modul |
 | **Persönlich** | Notizen auf jeder Seite (automatische Speicherung), Favoriten, Dark Mode, responsives Layout, Animationen |
-| **Konto** | Registrierung/Anmeldung (E-Mail + Passwort); Fortschritt, Karten, Notizen, Favoriten, Prüfungsversuche und die zuletzt besuchte Seite werden dauerhaft gespeichert |
+| **Lernstand** | Fortschritt, Karten, Notizen, Favoriten, Prüfungsversuche und die zuletzt besuchte Seite werden im Browser gespeichert; Sicherung als Datei exportieren/importieren (Profil-Menü oben rechts) |
 
 ## Technik
 
-- **Next.js 15** (App Router, Server Components, Route Handlers), **React 19**, **TypeScript**
-- **Tailwind CSS** + Komponenten im **shadcn/ui**-Stil (Radix UI), **Framer Motion**, **Recharts**, **KaTeX** (Formeln)
-- **Prisma** + **PostgreSQL**, **NextAuth** (Credentials, JWT, bcrypt), **Zustand** (lokaler UI-, Quiz- und Prüfungszustand)
-- **Claude API** (`@anthropic-ai/sdk`) für den KI-Tutor – Standardmodell `claude-opus-5-5`, Prompt Caching auf dem Systemprompt, serverseitiger Fallback bei abgelehnten Anfragen
+- **Next.js 15** als **statischer Export** (`output: "export"`) – das Ergebnis sind reine HTML-, CSS- und JavaScript-Dateien, kein Server nötig
+- **React 19**, **TypeScript**, **Tailwind CSS** + Komponenten im **shadcn/ui**-Stil (Radix UI), **Framer Motion**, **Recharts**, **KaTeX** (Formeln)
+- **Zustand** mit `persist` – alle persönlichen Daten liegen im `localStorage` des Browsers
+- Hosting: **GitHub Pages**, gebaut und veröffentlicht per GitHub Actions
 
 ### Projektstruktur
 
 ```
-prisma/
-  schema.prisma        Datenmodell (Inhalte + Nutzerdaten)
-  seed.ts              lädt alle Inhalte aus src/content in die Datenbank
 docs/
   WISSENSLANDKARTE.md  fachliche Grundlage (Themen, Formeln, Klausurthemen, Zusammenhänge)
-  DEPLOYMENT.md        Anleitung GitHub + Vercel
+  DEPLOYMENT.md        Veröffentlichung auf GitHub Pages
 src/
   content/             Single Source of Truth aller Lerninhalte (TypeScript)
     chapters/          Kapitel 0–5 mit Abschnitten
@@ -49,68 +48,37 @@ src/
     exams/             Altklausuren (past.ts), Probeklausur-Generator (mock.ts), Bausteine (blocks.ts)
     phillips.ts        Lernmodul Phillipskurve
     questions.ts, rfStatements.ts, slideQuestions.ts, flashcards.ts, examAnalysis.ts, gradingScale.ts
-  lib/                 Auth, Prisma, SRS, Bewertung, Suche, Tutor, Statistiken
-  store/               Zustand-Stores (Einstellungen, Quiz-Sitzung, Prüfung)
+  lib/                 Inhalte, SRS, Bewertung, Suche, Lern-Assistent, Statistiken, Prüfungsversuche
+  store/               Zustand-Stores (Lernstand im Browser, Einstellungen, Quiz-Sitzung, Prüfung)
   components/          UI-Bausteine, Layout, Quiz, Karteikarten, Prüfung, Diagramme, Phillips-Widgets
   app/
-    (auth)/            Login, Registrierung
-    (app)/             alle geschützten Seiten
-    api/               Route Handler (auth, register, progress, quiz, cards, notes, favorites, exams, tutor, search, user)
-  middleware.ts        Zugriffsschutz
+    (app)/             alle Seiten
+.github/workflows/
+  pages.yml            Bauen und Veröffentlichen auf GitHub Pages
 ```
 
-## Installation (lokal)
+## Lokal starten
 
-Voraussetzungen: **Node.js ≥ 20.11** (empfohlen: aktuelle LTS) und eine **PostgreSQL**-Datenbank (lokal, Docker oder kostenlos bei Neon/Supabase).
+Voraussetzung: **Node.js ≥ 20.11** (empfohlen: aktuelle LTS).
 
-1. Abhängigkeiten installieren
-   ```bash
-   npm install
-   ```
-2. Umgebungsvariablen anlegen
-   ```bash
-   cp .env.example .env
-   ```
-   und in `.env` ausfüllen:
-   - `DATABASE_URL` und `DIRECT_URL` – Verbindungs-URL der Datenbank (lokal beide gleich)
-   - `NEXTAUTH_SECRET` – zufälliger Wert, z. B. `openssl rand -base64 32`
-   - `NEXTAUTH_URL` – lokal `http://localhost:3000`
-   - optional `ANTHROPIC_API_KEY` für den KI-Tutor (ohne Schlüssel läuft er im Dokumentmodus); optional `ANTHROPIC_MODEL`
-3. Datenbankschema anlegen
-   ```bash
-   npm run db:push
-   ```
-   (alternativ mit Migrationshistorie: `npm run db:migrate -- --name init`)
-4. Lerninhalte laden
-   ```bash
-   npm run db:seed
-   ```
-5. Entwicklungsserver starten
-   ```bash
-   npm run dev
-   ```
-   → http://localhost:3000 öffnen, registrieren, loslegen.
-
-Lokale PostgreSQL per Docker (optional):
 ```bash
-docker run --name makro-db -e POSTGRES_PASSWORD=makro -e POSTGRES_DB=makro -p 5432:5432 -d postgres:16
+npm install
+npm run dev
 ```
-dann `DATABASE_URL="postgresql://postgres:makro@localhost:5432/makro?schema=public"` (und `DIRECT_URL` identisch).
+→ http://localhost:3000 öffnen.
 
 ### Nützliche Befehle
 
 | Befehl | Zweck |
 |---|---|
 | `npm run dev` | Entwicklungsserver |
-| `npm run build` / `npm start` | Produktions-Build / -Server |
+| `npm run build` | statischer Export nach `out/` |
 | `npm run typecheck` | TypeScript-Prüfung |
 | `npm run lint` | ESLint |
-| `npm run db:seed` | Inhalte neu laden (idempotent, Nutzerdaten bleiben erhalten) |
-| `npm run db:studio` | Datenbank im Browser ansehen |
 
 ## Inhalte ändern
 
-Alle Inhalte liegen als TypeScript in `src/content`. Nach einer Änderung `npm run db:seed` ausführen – der Seed aktualisiert vorhandene Einträge und entfernt gelöschte. Die IDs von Quizfragen und Karteikarten sind stabil (abgeleitet aus Slug bzw. Code), daher bleiben Lernstände erhalten.
+Alle Inhalte liegen als TypeScript in `src/content` und werden beim Build direkt in die Seiten übernommen. Die IDs von Quizfragen und Karteikarten sind stabil (abgeleitet aus Slug bzw. Code), daher bleiben Lernstände erhalten.
 
 Probeklausuren werden deterministisch aus Aufgabenvorlagen erzeugt (`src/content/exams/mock.ts`); jede Klausur wird beim Laden auf genau 90 Punkte geprüft.
 
@@ -122,14 +90,10 @@ Probeklausuren werden deterministisch aus Aufgabenvorlagen erzeugt (`src/content
 - **Offene Teilaufgaben** (Grafik + Erklärung): Selbstbewertung nach der Abgabe anhand von Musterlösung, Modellgrafik und Bewertungskriterien; die Note wird sofort neu berechnet.
 - **Notenschlüssel** (90 P.): ≥ 86 → 1,0 · 82 → 1,3 · 77 → 1,7 · 73 → 2,0 · 68 → 2,3 · 64 → 2,7 · 59 → 3,0 · 55 → 3,3 · 50 → 3,7 · 45 → 4,0 · darunter 5,0.
 
-## KI-Tutor
+## Lern-Assistent
 
-`src/app/api/tutor/route.ts` + `src/lib/tutor.ts`:
-- Der Systemprompt enthält Regeln und die komplette Kursreferenz (Gliederung, Glossar, Formeln) und wird mit `cache_control` (1 h) zwischengespeichert – Folgeanfragen lesen ihn günstig aus dem Cache.
-- Je Frage werden die passendsten Stellen über die Volltextsuche abgerufen und mitgeschickt; die Quellen werden unter der Antwort verlinkt.
-- Modell über `ANTHROPIC_MODEL` (Standard `claude-opus-5-5`). Bei einer Ablehnung durch die Sicherheitsfilter übernimmt serverseitig ein Ersatzmodell (`fallbacks: "default"`).
-- Der Verlauf wird pro Nutzer in der Datenbank gespeichert.
+`src/lib/tutor.ts` + `src/components/tutor/tutor-chat.tsx`: Zu jeder Frage werden über die Volltextsuche die passendsten Stellen ermittelt. Die Antwort setzt sich aus der Glossar-Definition (mit Erklärung, Beispiel, Klausurhinweis), der passenden Formel mit Rechenbeispiel und weiteren Fundstellen zusammen. Alles läuft im Browser, ohne externen Dienst.
 
 ## Deployment
 
-Siehe [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) (GitHub + Vercel + Neon/Vercel Postgres).
+Siehe [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) (GitHub Pages über GitHub Actions).

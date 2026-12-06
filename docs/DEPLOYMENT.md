@@ -1,88 +1,56 @@
-# Deployment: GitHub + Vercel
+# Veröffentlichung auf GitHub Pages
 
-Diese Anleitung bringt die Plattform in etwa 15 Minuten online. Benötigt werden ein GitHub-Konto, ein Vercel-Konto (Hobby-Plan reicht) und eine PostgreSQL-Datenbank (z. B. Neon – kostenlos, auch direkt über den Vercel Marketplace).
+Makro Kompakt ist eine **statische Website**: Next.js erzeugt beim Build fertige HTML-, CSS- und JavaScript-Dateien (Ordner `out/`). Es gibt keinen Server und keine Datenbank – der Lernstand wird im Browser (localStorage) gespeichert. GitHub Pages kann die Seite deshalb direkt ausliefern:
 
-## 1. Repository auf GitHub anlegen
+**https://arjonde.github.io/Makro/**
 
+## So funktioniert die Veröffentlichung
+
+Der Workflow `.github/workflows/pages.yml` läuft bei jedem Push auf `main` (oder manuell unter *Actions → Website bauen und veröffentlichen → Run workflow*):
+
+1. **Entpacken** – liegt im Repository eine Datei `makro.zip`, ersetzt der Workflow alle Projektdateien (außer `.github/`) durch den Inhalt der Zip-Datei, löscht die Zip-Datei und committet das Ergebnis. So lassen sich Updates ohne Git über *Add file → Upload files* hochladen.
+2. **Bauen** – `npm ci` und `npm run build` mit `BASE_PATH=/<Repository-Name>`.
+3. **Veröffentlichen** – der Ordner `out/` wird auf GitHub Pages bereitgestellt.
+
+Einmalig nötig: *Settings → Pages → Build and deployment → Source:* **GitHub Actions**.
+
+## Updates einspielen
+
+**Mit Git (empfohlen):**
 ```bash
-git init
-git add .
-git commit -m "Makro Kompakt: erste Version"
-git branch -M main
-git remote add origin https://github.com/<dein-name>/makro-kompakt.git
-git push -u origin main
+git add -A
+git commit -m "Inhalte aktualisiert"
+git push
 ```
 
-`.env` steht in `.gitignore` und wird **nicht** hochgeladen – Zugangsdaten gehören nur in die Vercel-Einstellungen.
+**Ohne Git:** Projektordner (ohne `node_modules`, `.next`, `out`) als `makro.zip` packen – die Dateien müssen direkt in der Zip-Wurzel liegen, nicht in einem Unterordner – und auf `https://github.com/<nutzer>/<repo>/upload/main` hochladen. Der Workflow erledigt den Rest (ca. 2–3 Minuten).
 
-## 2. Datenbank anlegen
-
-**Variante A – über Vercel (empfohlen):** Im Vercel-Projekt → *Storage* → *Create Database* → **Neon (Postgres)** wählen und mit dem Projekt verbinden. Vercel setzt dann automatisch u. a. `DATABASE_URL` (mit Connection Pooling) und `DATABASE_URL_UNPOOLED`.
-Lege zusätzlich die Variable `DIRECT_URL` mit dem Wert von `DATABASE_URL_UNPOOLED` an (Prisma nutzt sie für Schemaänderungen).
-
-**Variante B – Neon direkt:** Auf neon.tech ein Projekt anlegen, Region *Frankfurt (eu-central-1)* wählen. Aus dem Dashboard kopieren:
-- *Pooled connection* → `DATABASE_URL`
-- *Direct connection* → `DIRECT_URL`
-
-(Supabase funktioniert genauso: Pooler-URL auf Port 6543 mit `?pgbouncer=true` als `DATABASE_URL`, direkte URL auf Port 5432 als `DIRECT_URL`.)
-
-## 3. Projekt in Vercel importieren
-
-1. vercel.com → *Add New…* → *Project* → GitHub-Repository auswählen.
-2. Framework wird als **Next.js** erkannt. Build Command (`npm run build`, führt `prisma generate` aus) und Output bleiben unverändert.
-3. Unter *Environment Variables* setzen (für *Production* und *Preview*):
-
-| Variable | Wert |
-|---|---|
-| `DATABASE_URL` | Pooled-URL der Datenbank |
-| `DIRECT_URL` | direkte (nicht gepoolte) URL |
-| `NEXTAUTH_SECRET` | Ergebnis von `openssl rand -base64 32` |
-| `NEXTAUTH_URL` | `https://<dein-projekt>.vercel.app` (nach dem ersten Deploy bekannt; später ggf. eigene Domain) |
-| `ANTHROPIC_API_KEY` | optional, für den KI-Tutor |
-| `ANTHROPIC_MODEL` | optional, Standard `claude-opus-5-5` |
-
-4. *Deploy* klicken.
-
-## 4. Schema und Inhalte in die Produktionsdatenbank laden
-
-Einmalig von deinem Rechner aus (mit den Produktions-URLs):
+## Lokal testen
 
 ```bash
-DATABASE_URL="<pooled-url>" DIRECT_URL="<direct-url>" npx prisma db push
-DATABASE_URL="<pooled-url>" DIRECT_URL="<direct-url>" npm run db:seed
+npm install
+npm run dev            # Entwicklungsserver auf http://localhost:3000
+npm run build          # statischer Export nach out/
 ```
 
-Tipp: Mit der Vercel CLI lassen sich die Variablen lokal holen:
-
+Den Export genau wie auf GitHub Pages (Unterpfad `/Makro`) prüfen:
 ```bash
-npm i -g vercel
-vercel link
-vercel env pull .env.production.local
-npx dotenv -e .env.production.local -- npx prisma db push
-npx dotenv -e .env.production.local -- npm run db:seed
+BASE_PATH=/Makro npm run build
+mkdir -p /tmp/site && ln -sfn "$PWD/out" /tmp/site/Makro
+python3 -m http.server 8080 --directory /tmp/site   # → http://localhost:8080/Makro/
 ```
 
-Danach die Seite öffnen, registrieren – fertig.
+## Hinweise
 
-## 5. Updates
+- **Lernstand:** liegt nur im jeweiligen Browser. Über das Profil-Menü (Kreis oben rechts) lässt er sich als Datei sichern und auf einem anderen Gerät wieder laden. Browserdaten löschen = Lernstand weg.
+- **Eigene Domain:** *Settings → Pages → Custom domain*. Dann `BASE_PATH` im Workflow auf `""` setzen.
+- **Andere Plattformen:** Der Ordner `out/` läuft auf jedem statischen Hosting (Netlify, Cloudflare Pages, Vercel, ein beliebiger Webserver).
 
-- **Code ändern:** committen und `git push` – Vercel baut automatisch neu (Pull Requests bekommen eine Preview-URL).
-- **Inhalte ändern** (`src/content/**`): pushen **und** den Seed erneut gegen die Produktionsdatenbank ausführen (Schritt 4, nur `db:seed`). Lernstände bleiben erhalten.
-- **Schema ändern** (`prisma/schema.prisma`): lokal `npm run db:migrate -- --name <beschreibung>` und in Produktion `npm run db:deploy` – oder bei einem Ein-Personen-Projekt einfach `prisma db push`.
-
-## 6. Checkliste bei Problemen
+## Checkliste bei Problemen
 
 | Symptom | Ursache / Lösung |
 |---|---|
-| Login leitet immer wieder zum Login | `NEXTAUTH_URL` stimmt nicht mit der aufgerufenen Domain überein oder `NEXTAUTH_SECRET` fehlt |
-| Fehlerseite „Datenbank nicht erreichbar“ | `DATABASE_URL` falsch oder Schema nicht angelegt (Schritt 4) |
-| Seiten sind leer (keine Kapitel) | Seed wurde nicht ausgeführt |
-| Build bricht mit Prisma-Fehler ab | `postinstall`/`build` führen `prisma generate` aus – prüfen, ob `prisma` in den devDependencies installiert wird |
-| Tutor antwortet nur mit Fundstellen | `ANTHROPIC_API_KEY` nicht gesetzt (Dokumentmodus) |
-| Tutor bricht nach ~10 s ab | Hobby-Plan-Zeitlimit; `maxDuration` ist auf 120 s gesetzt – im Vercel-Projekt *Functions → Max Duration* prüfen |
-
-## Sicherheit
-
-- Passwörter werden mit bcrypt (Kostenfaktor 12) gehasht; Sitzungen sind signierte JWTs.
-- Alle Seiten außer Login/Registrierung sind per Middleware geschützt, alle API-Routen prüfen die Sitzung selbst und greifen nur auf Daten des angemeldeten Nutzers zu.
-- Im Prüfungsmodus werden die Lösungen nicht an den Browser übertragen; die Korrektur erfolgt serverseitig bei der Abgabe.
+| Unter der Adresse erscheint nur die README | *Settings → Pages → Source* steht noch auf „Deploy from a branch“ → auf **GitHub Actions** umstellen und Workflow erneut starten |
+| Seite ohne Design, Skripte laden nicht (404 auf `/_next/…`) | `BASE_PATH` passt nicht zum Repository-Namen (Groß-/Kleinschreibung beachten) |
+| Workflow schlägt bei „Bauen“ fehl | Log im Actions-Tab öffnen; lokal `npm run typecheck` und `npm run build` ausführen |
+| Zip wurde nicht entpackt | Die Dateien liegen in der Zip in einem Unterordner – Zip aus dem *Inhalt* des Projektordners erstellen |

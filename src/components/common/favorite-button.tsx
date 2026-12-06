@@ -1,8 +1,8 @@
 "use client";
-import { useState, useTransition } from "react";
 import { Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useIsFavorite, useUser } from "@/store/user-store";
 
 export interface FavoriteRef {
   itemType: "glossar" | "formel" | "kapitel" | "abschnitt" | "frage" | "klausur" | "karte" | "quiz";
@@ -11,27 +11,15 @@ export interface FavoriteRef {
   href: string;
 }
 
-export function FavoriteButton({ item, initial, size = "icon", withLabel = false }: { item: FavoriteRef; initial: boolean; size?: "icon" | "sm"; withLabel?: boolean }) {
-  const [fav, setFav] = useState(initial);
-  const [pending, start] = useTransition();
-  const toggle = () =>
-    start(async () => {
-      const next = !fav;
-      setFav(next);
-      const r = await fetch("/api/favorites", {
-        method: next ? "POST" : "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(item),
-      });
-      if (!r.ok) setFav(!next);
-    });
+export function FavoriteButton({ item, size = "icon", withLabel = false }: { item: FavoriteRef; initial?: boolean; size?: "icon" | "sm"; withLabel?: boolean }) {
+  const fav = useIsFavorite(item.itemType, item.itemKey);
+  const toggleFavorite = useUser((s) => s.toggleFavorite);
   return (
     <Button
       type="button"
       variant={withLabel ? "outline" : "ghost"}
       size={withLabel ? "sm" : size}
-      onClick={toggle}
-      disabled={pending}
+      onClick={() => toggleFavorite(item, !fav)}
       aria-pressed={fav}
       aria-label={fav ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen"}
       title={fav ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen"}

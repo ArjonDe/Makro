@@ -13,11 +13,11 @@ export function formatPercent(x: number, digits = 0) {
   return `${(x * 100).toLocaleString("de-DE", { maximumFractionDigits: digits })} %`;
 }
 
-export function formatDate(d: Date | string) {
+export function formatDate(d: Date | string | number) {
   return new Date(d).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
-export function formatDateTime(d: Date | string) {
+export function formatDateTime(d: Date | string | number) {
   return new Date(d).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 

@@ -6,6 +6,7 @@ import { Check, Loader2, NotebookPen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { useHydrated, useUser } from "@/store/user-store";
 
 export function pageKeyFromPath(pathname: string) {
   const k = pathname.replace(/^\/+|\/+$/g, "");
@@ -22,31 +23,22 @@ export function useNote(pageKey: string, title: string) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef({ pageKey, title, content: "" });
 
+  const hydrated = useHydrated();
   useEffect(() => {
-    let alive = true;
-    setLoaded(false);
-    fetch(`/api/notes?pageKey=${encodeURIComponent(pageKey)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!alive) return;
-        setContent(d?.note?.content ?? "");
-        latest.current = { pageKey, title, content: d?.note?.content ?? "" };
-        setLoaded(true);
-        setState("idle");
-      })
-      .catch(() => alive && setLoaded(true));
-    return () => {
-      alive = false;
-    };
+    if (!hydrated) return;
+    const c = useUser.getState().notes[pageKey]?.content ?? "";
+    setContent(c);
+    latest.current = { pageKey, title, content: c };
+    setLoaded(true);
+    setState("idle");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageKey]);
+  }, [pageKey, hydrated]);
 
   const save = useCallback(async () => {
     const { pageKey: k, title: t, content: c } = latest.current;
-    setState("saving");
     try {
-      const r = await fetch("/api/notes", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pageKey: k, title: t, content: c }), keepalive: true });
-      setState(r.ok ? "saved" : "error");
+      useUser.getState().saveNote(k, t, c);
+      setState("saved");
     } catch {
       setState("error");
     }

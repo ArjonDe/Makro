@@ -1,47 +1,101 @@
-// Lesezugriff auf die in der Datenbank gespeicherten Lerninhalte
-import "server-only";
-import { cache } from "react";
-import { prisma } from "./prisma";
-import type { ExamTask, FormulaEntry, QuizQuestionEntry } from "@/content/types";
+// Lesezugriff auf die Lerninhalte – direkt aus src/content (keine Datenbank nötig)
+import {
+  chapters as chapterContent,
+  examPapers,
+  flashcards,
+  formulas as formulaContent,
+  glossary as glossaryContent,
+  quizQuestions,
+  slideQuestions as slideContent,
+} from "@/content";
+import type { ChapterSlug, ExamTask, FormulaEntry, QuizQuestionEntry } from "@/content/types";
 
-export const getChapters = cache(async () =>
-  prisma.chapter.findMany({
-    orderBy: { number: "asc" },
-    include: { sections: { orderBy: { order: "asc" }, select: { slug: true, title: true } }, _count: { select: { questions: true, flashcards: true, formulas: true, glossary: true } } },
-  }),
-);
+type ChapterRef = { slug: ChapterSlug; title: string; number: number };
 
-export const getChapter = cache(async (slug: string) =>
-  prisma.chapter.findUnique({
-    where: { slug },
-    include: {
-      sections: { orderBy: { order: "asc" } },
-      glossary: { orderBy: { term: "asc" } },
-      formulas: { orderBy: { order: "asc" } },
-      slideQuestions: { orderBy: { id: "asc" } },
-      questions: true,
-      flashcards: true,
-    },
-  }),
-);
+const sortedChapters = [...chapterContent].sort((a, b) => a.number - b.number);
+const chapterRef = new Map<string, ChapterRef>(sortedChapters.map((c) => [c.slug, { slug: c.slug, title: c.title, number: c.number }]));
+const ref = (slug: string) => {
+  const c = chapterRef.get(slug);
+  if (!c) throw new Error(`Unbekanntes Kapitel: ${slug}`);
+  return c;
+};
+const byTerm = <T extends { term: string }>(a: T, b: T) => a.term.localeCompare(b.term, "de");
 
-export const getGlossary = cache(async () =>
-  prisma.glossaryTerm.findMany({ orderBy: { term: "asc" }, include: { chapter: { select: { slug: true, title: true, number: true } } } }),
-);
+const glossaryRows = glossaryContent
+  .map((g) => ({
+    ...g,
+    id: g.slug,
+    chapterId: g.chapter,
+    formula: g.formula ?? null,
+    formulaSlugs: g.formulaSlugs ?? [],
+    synonyms: g.synonyms ?? [],
+    chapter: ref(g.chapter),
+  }))
+  .sort(byTerm);
 
-export const getGlossaryTerm = cache(async (slug: string) =>
-  prisma.glossaryTerm.findUnique({ where: { slug }, include: { chapter: { select: { slug: true, title: true, number: true } } } }),
-);
+const formulaRows = formulaContent.map((f, order) => ({ ...f, id: f.slug, order, chapterId: f.chapter, chapter: ref(f.chapter) }));
 
-export type FormulaRow = Awaited<ReturnType<typeof getFormulas>>[number];
+const slideRows = [...slideContent].sort((a, b) => a.id.localeCompare(b.id, "de", { numeric: true })).map((q) => ({ ...q, chapterId: q.chapter, chapter: ref(q.chapter) }));
 
-export const getFormulas = cache(async () =>
-  prisma.formula.findMany({ orderBy: { order: "asc" }, include: { chapter: { select: { slug: true, title: true, number: true } } } }),
-);
+export type QuizQuestion = QuizQuestionEntry & { chapterTitle: string };
+const quizRows: QuizQuestion[] = quizQuestions.map((q) => ({ ...q, options: q.options ?? [], chapterTitle: ref(q.chapter).title }));
 
-export const getFormula = cache(async (slug: string) =>
-  prisma.formula.findUnique({ where: { slug }, include: { chapter: { select: { slug: true, title: true, number: true } } } }),
-);
+const chapterRows = sortedChapters.map((c) => ({
+  id: c.slug,
+  slug: c.slug,
+  number: c.number,
+  title: c.title,
+  subtitle: c.subtitle,
+  source: c.source,
+  intro: c.intro,
+  objectives: c.objectives,
+  summary: c.summary,
+  examShare: c.exam.share,
+  examAvgPoints: c.exam.avgPoints,
+  examNote: c.exam.note,
+  sections: c.sections.map((s, order) => ({ ...s, order })),
+  _count: {
+    questions: quizQuestions.filter((q) => q.chapter === c.slug).length,
+    flashcards: flashcards.filter((q) => q.chapter === c.slug).length,
+    formulas: formulaContent.filter((q) => q.chapter === c.slug).length,
+    glossary: glossaryContent.filter((q) => q.chapter === c.slug).length,
+  },
+}));
+
+export async function getChapters() {
+  return chapterRows;
+}
+export function chaptersSync() {
+  return chapterRows;
+}
+
+export async function getChapter(slug: string) {
+  const c = chapterRows.find((x) => x.slug === slug);
+  if (!c) return null;
+  return {
+    ...c,
+    glossary: glossaryRows.filter((g) => g.chapterId === slug),
+    formulas: formulaRows.filter((f) => f.chapterId === slug),
+    slideQuestions: slideRows.filter((q) => q.chapterId === slug),
+    questions: quizRows.filter((q) => q.chapter === slug),
+    flashcards: flashcards.filter((f) => f.chapter === slug),
+  };
+}
+
+export async function getGlossary() {
+  return glossaryRows;
+}
+export async function getGlossaryTerm(slug: string) {
+  return glossaryRows.find((g) => g.slug === slug) ?? null;
+}
+
+export type FormulaRow = (typeof formulaRows)[number];
+export async function getFormulas() {
+  return formulaRows;
+}
+export async function getFormula(slug: string) {
+  return formulaRows.find((f) => f.slug === slug) ?? null;
+}
 
 export function formulaDetails(f: { variables: unknown; example: unknown; examTask: unknown }) {
   return {
@@ -51,35 +105,31 @@ export function formulaDetails(f: { variables: unknown; example: unknown; examTa
   };
 }
 
-export const getSlideQuestions = cache(async () =>
-  prisma.slideQuestion.findMany({ orderBy: { id: "asc" }, include: { chapter: { select: { slug: true, title: true, number: true } } } }),
-);
+export async function getSlideQuestions() {
+  return slideRows;
+}
 
-export type QuizQuestion = QuizQuestionEntry & { chapterTitle: string };
+export async function getQuizQuestions(): Promise<QuizQuestion[]> {
+  return quizRows;
+}
+export function quizQuestionsSync() {
+  return quizRows;
+}
 
-export const getQuizQuestions = cache(async (): Promise<QuizQuestion[]> => {
-  const rows = await prisma.question.findMany({ include: { chapter: { select: { slug: true, title: true } } } });
-  return rows.map((q) => ({
-    id: q.id,
-    chapter: q.chapter.slug as QuizQuestionEntry["chapter"],
-    chapterTitle: q.chapter.title,
-    type: q.type,
-    difficulty: q.difficulty,
-    prompt: q.prompt,
-    options: q.options,
-    answer: q.answer as QuizQuestionEntry["answer"],
-    tolerance: q.tolerance ?? undefined,
-    unit: q.unit ?? undefined,
-    explanation: q.explanation,
-  }));
-});
+const examRows = examPapers.map((e, order) => ({ ...e, id: e.slug, year: e.year ?? null, order }));
 
-export const getExamPapers = cache(async () =>
-  prisma.examPaper.findMany({ orderBy: { order: "asc" }, select: { id: true, slug: true, title: true, kind: true, year: true, description: true, durationMin: true, maxPoints: true } }),
-);
+export async function getExamPapers() {
+  return examRows.map(({ tasks: _t, ...e }) => e);
+}
+export async function getExamPaper(slug: string) {
+  const e = examRows.find((x) => x.slug === slug);
+  return e ? { ...e, tasks: e.tasks as ExamTask[] } : null;
+}
+export function examPaperSync(slug: string) {
+  return examRows.find((x) => x.slug === slug) ?? null;
+}
+export function examPapersSync() {
+  return examRows;
+}
 
-export const getExamPaper = cache(async (slug: string) => {
-  const e = await prisma.examPaper.findUnique({ where: { slug } });
-  if (!e) return null;
-  return { ...e, tasks: e.tasks as unknown as ExamTask[] };
-});
+export { flashcards };

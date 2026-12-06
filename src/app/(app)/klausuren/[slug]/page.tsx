@@ -1,12 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { requireUserId } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { getExamPaper } from "@/lib/content";
-import { getFavoriteSet } from "@/lib/user-data";
-import { formatGrade } from "@/lib/grading";
-import { formatDateTime, formatNumber } from "@/lib/utils";
+import { examPapersSync, getExamPaper } from "@/lib/content";
+import { formatNumber } from "@/lib/utils";
 import { chapterTitles } from "@/content/chapters";
 import { Markdown } from "@/components/markdown";
 import { Badge } from "@/components/ui/badge";
@@ -14,7 +10,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FavoriteButton } from "@/components/common/favorite-button";
 import { Reveal } from "@/components/common/reveal";
 import { PartSolution } from "@/components/exam/solution";
-import { StartExamButtons } from "@/components/exam/start-buttons";
+import { ExamAttemptsPanel } from "@/components/exam/exam-attempts";
+
+export const dynamicParams = false;
+export function generateStaticParams() {
+  return examPapersSync().map((e) => ({ slug: e.slug }));
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -24,12 +25,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function ExamDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const userId = await requireUserId();
-  const [exam, favs] = await Promise.all([getExamPaper(slug), getFavoriteSet(userId)]);
+  const exam = await getExamPaper(slug);
   if (!exam) notFound();
-  const attempts = await prisma.examAttempt.findMany({ where: { userId, examId: exam.id }, orderBy: { startedAt: "desc" } });
-  const running = attempts.find((a) => a.status === "IN_PROGRESS");
-  const submitted = attempts.filter((a) => a.status === "SUBMITTED");
   return (
     <div className="space-y-6">
       <div className="text-sm text-muted-foreground">
@@ -49,34 +46,10 @@ export default async function ExamDetailPage({ params }: { params: Promise<{ slu
           <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{exam.title}</h1>
           <p className="max-w-3xl text-muted-foreground">{exam.description}</p>
         </div>
-        <FavoriteButton item={{ itemType: "klausur", itemKey: exam.slug, label: exam.title, href: `/klausuren/${exam.slug}` }} initial={favs.has(`klausur:${exam.slug}`)} withLabel />
+        <FavoriteButton item={{ itemType: "klausur", itemKey: exam.slug, label: exam.title, href: `/klausuren/${exam.slug}` }} withLabel />
       </div>
 
-      <Card>
-        <CardContent className="space-y-4 p-6">
-          <StartExamButtons slug={exam.slug} hasRunning={!!running} />
-          {running && <p className="text-sm text-muted-foreground">Laufender Versuch: noch {Math.floor(running.remainingSec / 60)} Minuten, zuletzt gespeichert {formatDateTime(running.updatedAt)}.</p>}
-          <p className="text-sm text-muted-foreground">Tipp: Schreibe zuerst unter Zeitdruck und sieh dir erst danach die Lösungen an.</p>
-        </CardContent>
-      </Card>
-
-      {submitted.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Deine Versuche</CardTitle>
-          </CardHeader>
-          <CardContent className="divide-y text-sm">
-            {submitted.map((a) => (
-              <Link key={a.id} href={`/klausuren/${exam.slug}/ergebnis/${a.id}`} className="flex justify-between gap-2 py-2 hover:text-primary">
-                <span>{a.submittedAt ? formatDateTime(a.submittedAt) : ""}</span>
-                <span className="tabular-nums">
-                  {formatNumber(a.score ?? 0)} / {formatNumber(exam.maxPoints)} P. · Note {formatGrade(a.grade ?? 5)}
-                </span>
-              </Link>
-            ))}
-          </CardContent>
-        </Card>
-      )}
+      <ExamAttemptsPanel slug={exam.slug} maxPoints={exam.maxPoints} />
 
       <h2 className="text-xl font-semibold">Aufgaben und Musterlösungen</h2>
       {exam.tasks.map((t) => (

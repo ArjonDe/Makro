@@ -13,6 +13,7 @@ import { cn, formatDuration, formatNumber } from "@/lib/utils";
 import { useExamStore } from "@/store/exam-store";
 import type { ExamAnswers } from "@/lib/grading";
 import type { PublicPart, PublicTask } from "@/lib/exam-public";
+import { saveAttempt, submitAttempt } from "@/lib/exam-local";
 
 const ARROW_OPTIONS = ["↑", "↓", "–", "?"] as const;
 const SAVE_EVERY_MS = 15_000;
@@ -62,18 +63,9 @@ export function ExamRunner({
   const save = useCallback(async () => {
     const s = useExamStore.getState();
     if (!s.attemptId || submittedRef.current) return;
-    try {
-      const r = await fetch(`/api/exams/${s.attemptId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers: s.answers, remainingSec: s.remainingSec }),
-        keepalive: true,
-      });
-      setSaveError(!r.ok);
-      if (r.ok) markSaved();
-    } catch {
-      setSaveError(true);
-    }
+    const ok = saveAttempt(s.attemptId, s.answers, s.remainingSec);
+    setSaveError(!ok);
+    if (ok) markSaved();
   }, [markSaved]);
 
   const submit = useCallback(async () => {
@@ -81,12 +73,8 @@ export function ExamRunner({
     submittedRef.current = true;
     setSubmitting(true);
     const s = useExamStore.getState();
-    const r = await fetch(`/api/exams/${attemptId}/submit`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ answers: s.answers, remainingSec: s.remainingSec }),
-    });
-    if (r.ok) router.replace(`/klausuren/${slug}/ergebnis/${attemptId}`);
+    const ok = submitAttempt(attemptId, s.answers, s.remainingSec);
+    if (ok) router.replace(`/klausuren/${slug}/ergebnis?versuch=${attemptId}`);
     else {
       submittedRef.current = false;
       setSubmitting(false);

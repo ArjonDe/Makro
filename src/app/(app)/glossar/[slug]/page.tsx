@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { requireUserId } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { getGlossaryTerm } from "@/lib/content";
-import { getFavoriteSet } from "@/lib/user-data";
+import { getFormulas, getGlossary, getGlossaryTerm } from "@/lib/content";
 import { Markdown, MathBlock } from "@/components/markdown";
 import { Badge, RelevanceBadge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FavoriteButton } from "@/components/common/favorite-button";
+
+export const dynamicParams = false;
+export async function generateStaticParams() {
+  return (await getGlossary()).map((g) => ({ slug: g.slug }));
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -18,13 +20,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function GlossaryTermPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const userId = await requireUserId();
-  const [t, favs] = await Promise.all([getGlossaryTerm(slug), getFavoriteSet(userId)]);
+  const t = await getGlossaryTerm(slug);
   if (!t) notFound();
-  const [formulas, related] = await Promise.all([
-    t.formulaSlugs.length ? prisma.formula.findMany({ where: { slug: { in: t.formulaSlugs } }, orderBy: { order: "asc" } }) : [],
-    prisma.glossaryTerm.findMany({ where: { chapterId: t.chapterId, NOT: { slug: t.slug }, relevance: "HOCH" }, select: { slug: true, term: true }, take: 8, orderBy: { term: "asc" } }),
-  ]);
+  const formulas = (await getFormulas()).filter((f) => t.formulaSlugs.includes(f.slug));
+  const related = (await getGlossary()).filter((g) => g.chapterId === t.chapterId && g.slug !== t.slug && g.relevance === "HOCH").slice(0, 8);
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="text-sm text-muted-foreground">
@@ -50,7 +49,7 @@ export default async function GlossaryTermPage({ params }: { params: Promise<{ s
             ))}
           </div>
         </div>
-        <FavoriteButton item={{ itemType: "glossar", itemKey: t.slug, label: t.term, href: `/glossar/${t.slug}` }} initial={favs.has(`glossar:${t.slug}`)} withLabel />
+        <FavoriteButton item={{ itemType: "glossar", itemKey: t.slug, label: t.term, href: `/glossar/${t.slug}` }} withLabel />
       </div>
 
       <Card>

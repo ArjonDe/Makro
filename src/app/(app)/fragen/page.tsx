@@ -1,15 +1,12 @@
 import type { Metadata } from "next";
-import { requireUserId } from "@/lib/auth";
 import { getChapters, getSlideQuestions } from "@/lib/content";
-import { getFavoriteSet } from "@/lib/user-data";
 import { PageHeader } from "@/components/ui/page-header";
 import { SlideQuestionCard } from "@/components/questions/slide-question-card";
 
 export const metadata: Metadata = { title: "Folienfragen" };
 
 export default async function SlideQuestionsPage() {
-  const userId = await requireUserId();
-  const [qs, chapters, favs] = await Promise.all([getSlideQuestions(), getChapters(), getFavoriteSet(userId)]);
+  const [qs, chapters] = await Promise.all([getSlideQuestions(), getChapters()]);
   return (
     <div>
       <PageHeader
@@ -35,7 +32,7 @@ export default async function SlideQuestionsPage() {
                 Kapitel {c.number}: {c.title}
               </h2>
               {list.map((q) => (
-                <SlideQuestionCard key={q.id} q={q} favorite={favs.has(`frage:${q.id}`)} />
+                <SlideQuestionCard key={q.id} q={q} />
               ))}
             </section>
           );

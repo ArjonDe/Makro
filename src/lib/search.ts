@@ -1,6 +1,5 @@
-// Volltextsuche über alle Lerninhalte (Index im Speicher, aus der Datenbank aufgebaut)
-import "server-only";
-import { prisma } from "./prisma";
+// Volltextsuche über alle Lerninhalte (Index im Browser, aus src/content aufgebaut)
+import { chapters, formulas, glossary, quizQuestions, slideQuestions } from "@/content";
 import { phillipsModule } from "@/content/phillips";
 
 export type SearchKind = "abschnitt" | "glossar" | "formel" | "folienfrage" | "quiz" | "phillips";
@@ -60,61 +59,53 @@ export function normalize(s: string) {
     .replace(/[̀-ͯ]/g, "");
 }
 
-let cache: { at: number; docs: SearchDoc[] } | null = null;
-const TTL = 5 * 60_000;
+let cache: SearchDoc[] | null = null;
 
-async function buildIndex(): Promise<SearchDoc[]> {
-  const [sections, glossary, formulas, slideQs, questions] = await Promise.all([
-    prisma.section.findMany({ include: { chapter: { select: { slug: true, title: true, number: true } } } }),
-    prisma.glossaryTerm.findMany({ include: { chapter: { select: { title: true } } } }),
-    prisma.formula.findMany({ include: { chapter: { select: { title: true } } } }),
-    prisma.slideQuestion.findMany({ include: { chapter: { select: { title: true } } } }),
-    prisma.question.findMany({ include: { chapter: { select: { title: true } } } }),
-  ]);
+function buildIndex(): SearchDoc[] {
+  const chapterById = new Map<string, (typeof chapters)[number]>(chapters.map((c) => [c.slug, c]));
+  const cTitle = (slug: string) => chapterById.get(slug)?.title ?? "";
   const docs: Omit<SearchDoc, "nTitle" | "nText">[] = [
-    ...sections.map((s) => ({
-      id: `s-${s.id}`,
-      kind: "abschnitt" as const,
-      title: `${s.chapter.number}. ${s.chapter.title} › ${s.title}`,
-      text: plain(`${s.body} ${s.keyPoints.join(" ")}`),
-      href: `/kapitel/${s.chapter.slug}#${s.slug}`,
-      chapter: s.chapter.title,
-    })),
+    ...chapters.flatMap((c) =>
+      c.sections.map((s) => ({
+        id: `s-${c.slug}-${s.slug}`,
+        kind: "abschnitt" as const,
+        title: `${c.number}. ${c.title} › ${s.title}`,
+        text: plain(`${s.body} ${s.keyPoints.join(" ")}`),
+        href: `/kapitel/${c.slug}#${s.slug}`,
+        chapter: c.title,
+      })),
+    ),
     ...glossary.map((g) => ({
       id: `g-${g.slug}`,
       kind: "glossar" as const,
       title: g.term,
-      text: plain(`${g.synonyms.join(" ")} ${g.definition} ${g.explanation} ${g.example} ${g.examNote}`),
+      text: plain(`${(g.synonyms ?? []).join(" ")} ${g.definition} ${g.explanation} ${g.example} ${g.examNote}`),
       href: `/glossar/${g.slug}`,
-      chapter: g.chapter.title,
+      chapter: cTitle(g.chapter),
     })),
-    ...formulas.map((f) => {
-      const ex = f.example as { task: string; solution: string };
-      const vars = (f.variables as { symbol: string; meaning: string }[]).map((v) => v.meaning).join(" ");
-      return {
-        id: `f-${f.slug}`,
-        kind: "formel" as const,
-        title: `${f.code} ${f.name}`,
-        text: plain(`${vars} ${ex.task} ${f.mnemonic} ${f.mistakes.join(" ")}`),
-        href: `/formeln/${f.slug}`,
-        chapter: f.chapter.title,
-      };
-    }),
-    ...slideQs.map((q) => ({
+    ...formulas.map((f) => ({
+      id: `f-${f.slug}`,
+      kind: "formel" as const,
+      title: `${f.code} ${f.name}`,
+      text: plain(`${f.variables.map((v) => v.meaning).join(" ")} ${f.example.task} ${f.mnemonic} ${f.mistakes.join(" ")}`),
+      href: `/formeln/${f.slug}`,
+      chapter: cTitle(f.chapter),
+    })),
+    ...slideQuestions.map((q) => ({
       id: `fq-${q.id}`,
       kind: "folienfrage" as const,
       title: `${q.id}: ${q.question}`,
       text: plain(`${q.short} ${q.long}`),
       href: `/fragen#${q.id}`,
-      chapter: q.chapter.title,
+      chapter: cTitle(q.chapter),
     })),
-    ...questions.map((q) => ({
+    ...quizQuestions.map((q) => ({
       id: `q-${q.id}`,
       kind: "quiz" as const,
       title: plain(q.prompt).slice(0, 140),
-      text: plain(`${q.prompt} ${q.options.join(" ")} ${q.explanation}`),
+      text: plain(`${q.prompt} ${(q.options ?? []).join(" ")} ${q.explanation}`),
       href: `/quiz?frage=${encodeURIComponent(q.id)}`,
-      chapter: q.chapter.title,
+      chapter: cTitle(q.chapter),
     })),
     ...phillipsModule.sections.map((s) => ({
       id: `pc-${s.slug}`,
@@ -128,9 +119,9 @@ async function buildIndex(): Promise<SearchDoc[]> {
   return docs.map((d) => ({ ...d, nTitle: normalize(d.title), nText: normalize(d.text) }));
 }
 
-export async function getIndex() {
-  if (!cache || Date.now() - cache.at > TTL) cache = { at: Date.now(), docs: await buildIndex() };
-  return cache.docs;
+export function getIndex() {
+  if (!cache) cache = buildIndex();
+  return cache;
 }
 
 const STOP = new Set(["der", "die", "das", "und", "oder", "ist", "ein", "eine", "einer", "was", "wie", "warum", "wieso", "den", "dem", "des", "im", "in", "zu", "mit", "auf", "fuer", "von", "bei", "sich", "es", "erklaere", "erklaer", "bitte", "mir", "man", "wird", "werden", "kann", "nicht", "auch", "als", "wenn", "dann"]);
@@ -163,11 +154,11 @@ function snippet(text: string, nText: string, tokens: string[]) {
   return (start > 0 ? "… " : "") + text.slice(start, start + 200) + (start + 200 < text.length ? " …" : "");
 }
 
-export async function search(query: string, opts: { limit?: number; kinds?: SearchKind[] } = {}): Promise<SearchHit[]> {
+export function search(query: string, opts: { limit?: number; kinds?: SearchKind[] } = {}): SearchHit[] {
   const tokens = tokenize(query);
   if (!tokens.length) return [];
   const phrase = normalize(query.trim());
-  const docs = await getIndex();
+  const docs = getIndex();
   const hits: SearchHit[] = [];
   for (const d of docs) {
     if (opts.kinds && !opts.kinds.includes(d.kind)) continue;

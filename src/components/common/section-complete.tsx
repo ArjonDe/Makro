@@ -1,25 +1,15 @@
 "use client";
-import { useState, useTransition } from "react";
 import { motion } from "framer-motion";
 import { CheckCircle2, Circle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useHydrated, useUser } from "@/store/user-store";
 
-export function SectionCompleteButton({ sectionKey, label, initial, onChange }: { sectionKey: string; label: string; initial: boolean; onChange?: (done: boolean) => void }) {
-  const [done, setDone] = useState(initial);
-  const [pending, start] = useTransition();
-  const toggle = () =>
-    start(async () => {
-      const next = !done;
-      setDone(next);
-      onChange?.(next);
-      const r = await fetch("/api/progress", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sectionKey, completed: next, label }) });
-      if (!r.ok) {
-        setDone(!next);
-        onChange?.(!next);
-      }
-    });
+export function SectionCompleteButton({ sectionKey, label }: { sectionKey: string; label: string }) {
+  const hydrated = useHydrated();
+  const done = useUser((s) => !!s.sections[sectionKey]) && hydrated;
+  const setSection = useUser((s) => s.setSection);
   return (
-    <Button type="button" variant={done ? "success" : "outline"} size="sm" onClick={toggle} disabled={pending}>
+    <Button type="button" variant={done ? "success" : "outline"} size="sm" onClick={() => setSection(sectionKey, !done, label)}>
       <motion.span key={String(done)} initial={{ scale: 0.6 }} animate={{ scale: 1 }} className="flex">
         {done ? <CheckCircle2 className="h-4 w-4" /> : <Circle className="h-4 w-4" />}
       </motion.span>

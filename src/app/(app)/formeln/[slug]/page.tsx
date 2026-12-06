@@ -2,16 +2,18 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { AlertTriangle, Lightbulb } from "lucide-react";
-import { requireUserId } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { formulaDetails, getFormula } from "@/lib/content";
-import { getFavoriteSet } from "@/lib/user-data";
+import { formulaDetails, getFormula, getFormulas, getGlossary } from "@/lib/content";
 import { Markdown, MathBlock } from "@/components/markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FavoriteButton } from "@/components/common/favorite-button";
 import { Reveal } from "@/components/common/reveal";
+
+export const dynamicParams = false;
+export async function generateStaticParams() {
+  return (await getFormulas()).map((f) => ({ slug: f.slug }));
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -21,15 +23,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function FormulaPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const userId = await requireUserId();
-  const [f, favs] = await Promise.all([getFormula(slug), getFavoriteSet(userId)]);
+  const f = await getFormula(slug);
   if (!f) notFound();
   const d = formulaDetails(f);
-  const [prev, next, terms] = await Promise.all([
-    prisma.formula.findFirst({ where: { order: { lt: f.order } }, orderBy: { order: "desc" }, select: { slug: true, code: true, name: true } }),
-    prisma.formula.findFirst({ where: { order: { gt: f.order } }, orderBy: { order: "asc" }, select: { slug: true, code: true, name: true } }),
-    prisma.glossaryTerm.findMany({ where: { formulaSlugs: { has: f.slug } }, select: { slug: true, term: true } }),
-  ]);
+  const all = await getFormulas();
+  const prev = all[f.order - 1] ?? null;
+  const next = all[f.order + 1] ?? null;
+  const terms = (await getGlossary()).filter((g) => g.formulaSlugs.includes(f.slug));
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="text-sm text-muted-foreground">
@@ -51,7 +51,7 @@ export default async function FormulaPage({ params }: { params: Promise<{ slug: 
           </div>
           <h1 className="text-3xl font-bold tracking-tight">{f.name}</h1>
         </div>
-        <FavoriteButton item={{ itemType: "formel", itemKey: f.slug, label: `${f.code} ${f.name}`, href: `/formeln/${f.slug}` }} initial={favs.has(`formel:${f.slug}`)} withLabel />
+        <FavoriteButton item={{ itemType: "formel", itemKey: f.slug, label: `${f.code} ${f.name}`, href: `/formeln/${f.slug}` }} withLabel />
       </div>
 
       <Card>

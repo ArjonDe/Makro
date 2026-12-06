@@ -1,18 +1,17 @@
 "use client";
 import { useEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useUser } from "@/store/user-store";
 
-/** Speichert die zuletzt besuchte Seite, damit nach erneutem Login dort weitergelernt werden kann. */
+/** Merkt sich die zuletzt besuchte Seite („Weiterlernen, wo du aufgehört hast“). */
 export function LastPathTracker() {
   const pathname = usePathname();
   const params = useSearchParams();
+  const setLastPath = useUser((s) => s.setLastPath);
   useEffect(() => {
+    if (pathname === "/") return;
     const qs = params.toString();
-    const path = `${pathname}${qs ? `?${qs}` : ""}`;
-    const t = setTimeout(() => {
-      fetch("/api/user/last-path", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }), keepalive: true }).catch(() => {});
-    }, 800);
-    return () => clearTimeout(t);
-  }, [pathname, params]);
+    setLastPath(`${pathname}${qs ? `?${qs}` : ""}`);
+  }, [pathname, params, setLastPath]);
   return null;
 }

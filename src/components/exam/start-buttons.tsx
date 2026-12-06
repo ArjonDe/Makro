@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Play, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { startAttempt } from "@/lib/exam-local";
 
 export function StartExamButtons({ slug, hasRunning }: { slug: string; hasRunning: boolean }) {
   const router = useRouter();
@@ -10,11 +11,9 @@ export function StartExamButtons({ slug, hasRunning }: { slug: string; hasRunnin
   const go = async (restart: boolean) => {
     if (restart && !confirm("Den laufenden Versuch verwerfen und neu beginnen?")) return;
     setBusy(restart ? "restart" : "start");
-    const r = await fetch("/api/exams/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, restart }) });
-    if (r.ok) {
-      const { attemptId } = await r.json();
-      router.push(`/klausuren/${slug}/pruefung?versuch=${attemptId}`);
-    } else setBusy(null);
+    const attemptId = startAttempt(slug, restart);
+    if (attemptId) router.push(`/klausuren/${slug}/pruefung?versuch=${attemptId}`);
+    else setBusy(null);
   };
   return (
     <div className="flex flex-wrap gap-2">

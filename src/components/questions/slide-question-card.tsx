@@ -23,7 +23,7 @@ const views = [
   ["examAnswer", "Klausurantwort"],
 ] as const;
 
-export function SlideQuestionCard({ q, favorite, chapterTitle }: { q: SQ; favorite: boolean; chapterTitle?: string }) {
+export function SlideQuestionCard({ q, chapterTitle }: { q: SQ; favorite?: boolean; chapterTitle?: string }) {
   const [view, setView] = useState<(typeof views)[number][0] | null>(null);
   return (
     <Card id={q.id} className="scroll-mt-20">
@@ -34,7 +34,7 @@ export function SlideQuestionCard({ q, favorite, chapterTitle }: { q: SQ; favori
             <Badge variant="secondary">{q.source}</Badge>
             {chapterTitle && <Badge variant="info">{chapterTitle}</Badge>}
           </div>
-          <FavoriteButton item={{ itemType: "frage", itemKey: q.id, label: `${q.id}: ${q.question.slice(0, 80)}`, href: `/fragen#${q.id}` }} initial={favorite} />
+          <FavoriteButton item={{ itemType: "frage", itemKey: q.id, label: `${q.id}: ${q.question.slice(0, 80)}`, href: `/fragen#${q.id}` }} />
         </div>
         <CardTitle className="pt-1 text-base leading-snug">
           <Markdown inline>{q.question}</Markdown>

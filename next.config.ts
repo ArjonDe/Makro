@@ -1,12 +1,16 @@
 import type { NextConfig } from "next";
 
+// Statische Website für GitHub Pages: https://<nutzer>.github.io/<repo>/
+// BASE_PATH wird im GitHub-Workflow gesetzt (z. B. "/Makro"); lokal leer.
+const basePath = process.env.BASE_PATH ?? "";
+
 const nextConfig: NextConfig = {
+  output: "export",
+  basePath,
+  trailingSlash: true,
+  images: { unoptimized: true },
   reactStrictMode: true,
-  poweredByHeader: false,
-  // Linting läuft separat über `npm run lint`; der Build prüft weiterhin alle Typen.
   eslint: { ignoreDuringBuilds: true },
-  // Der Seed und die Inhalte werden serverseitig gebündelt; Prisma bleibt extern.
-  serverExternalPackages: ["@prisma/client", "bcryptjs"],
 };
 
 export default nextConfig;

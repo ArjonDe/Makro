@@ -1,11 +1,9 @@
 import { Suspense } from "react";
-import { requireUserId } from "@/lib/auth";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { LastPathTracker } from "@/components/layout/last-path-tracker";
 
-export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  await requireUserId();
+export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen">
       <Sidebar />
